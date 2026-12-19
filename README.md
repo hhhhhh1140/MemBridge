@@ -2,9 +2,54 @@
 
 先在同一个项目里找标题，再按会话 ID 回到源文件读几条消息。适合在一个客户端讨论方案，切换到另一个客户端继续工作。
 
-这是可运行的 Python 原型。它提供 macOS 终端向导、命令行和本机 MCP stdio 工具。原客户端仍负责保存会话。没有远程服务、模型依赖、向量库或定时轮询。
+MemBridge 0.2 提供桌面侧栏、跨客户端 Skill、命令行和本机 MCP。原客户端负责保存会话，MemBridge 维护本地引用，无需开启后台扫描或连接模型。
 
-## 第一次使用
+![MemBridge 项目侧栏的示例工作区](docs/preview.png)
+
+## 打开项目侧栏
+
+在 Mac 上打开 `打开项目侧栏.command`。也可以在项目目录里运行以下命令。图形前端使用 PyQt5，命令行和 Skill 可以独立使用。
+
+```sh
+python3 -m pip install -r requirements-ui.txt
+python3 -B desktop.py
+```
+
+首次打开且没有配置时，会显示临时示例。用 `python3 -B desktop.py --demo` 可以随时打开示例。截图里的会话均为虚构。
+
+1. 点击 **导入项目**，勾选本机应用，点 **查找项目**。按工作目录精确分组，可同时选择多个项目。元数据分散在日志中的应用需要读取文件头尾。
+2. 左侧切换最近会话、星标和项目，点击项目名旁的编辑按钮可以重命名或置顶。中间按来源、标题、项目名和标签筛选。点击刷新可重查本地索引。
+3. 选中一条会话后才在右侧展示消息片段。可加星、改别名、打标签。原始日志保持不动。**复制接续指令**只包含来源和 ID，粘贴到同一项目的另一个 AI 中使用。
+4. 在 **接入 AI** 中分别管理 Skill 的访问权限，或复制 MCP 配置。复制配置不会自动修改客户端。变更 MCP 的可读范围需修改对应客户端的启动参数。
+
+如果希望直接整理所选产品的所有本机项目，可以在本地执行下面的命令。它会为每个识别到的目录创建独立配置，缺失的历史目录也会保留。无项目路径的会话进入 **待归类**。选择待归类会话，点 **归入项目** 可手动确认归属。多目录冲突、子任务和已识别的归档记录会被排除。重新运行可以发现新目录，不会按同名合并。
+
+```sh
+python3 -B organize.py --sources codex claude antigravity antigravity-ide antigravity-cli dsh
+```
+
+## 在多款 AI 中使用 Skill
+
+安装命令会复制技能和独立的只读检索代码，不包含私人配置和聊天数据。只选择需要的目标目录，遇到同名安装会停止。建议使用 Python 3.11，压缩的 DeepSeek Harness 日志需要相同解释器环境中的 zstandard。
+
+```sh
+# Codex、Antigravity 和 DeepSeek Harness 支持的共享技能位置
+python3 -B bundle_skill.py --install "$HOME/.agents/skills"
+
+# Claude Code
+python3 -B bundle_skill.py --install "$HOME/.claude/skills"
+
+# 为支持导入的其他客户端打包
+python3 -B bundle_skill.py --zip membridge-skill.zip
+```
+
+新建的项目配置默认关闭 Skill。进入该项目的 **接入 AI**，选择 **仅查标题和标签** 或 **按需检索并读取正文**，然后保存。将新来源合并到已有项目或把未知会话归入项目，会重置目标项目的 Skill 权限。不同 AI 共用该项目的 Skill 权限。需要按客户端分开控制时可只使用下方的 MCP 接入。
+
+在相同项目目录的新对话中试试「用 MemBridge 搜索之前讨论的字幕方案，先列出来源和标题」。安装后，Skill 按当前目录匹配最深的已知项目，子项目关闭访问时不回退到父项目。客户端需要能运行本地 Python，并可能需要重载技能、开启新会话或确认工具权限。该 Skill 提供跨应用检索，图形侧栏是独立本机窗口。纯云端会话无法直接使用本机文件。
+
+技能路径参考 [Codex](https://developers.openai.com/codex/skills/)、[Antigravity](https://antigravity.google/docs/skills/)、[Claude Code](https://code.claude.com/docs/en/skills) 和 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md) 的说明。
+
+## 终端向导
 
 1. 在 Mac 的 Finder 里打开 `启动 MemBridge.command`。选 **1** 可先用 30 个虚构会话演示，结束后临时文件会自动清理。
 2. 选 **2**，输入想接入的来源编号，用空格分隔。向导列出这些来源中的项目路径和数量。此步可能解析日志头尾，其中可能包含正文，结果不会写入索引。
@@ -89,7 +134,7 @@ CLI 默认使用 `~/.membridge/default`。建立不同项目用不同的目录�
 
 - `project` 是真实项目绝对路径。`aliases` 可以放属于同一个项目的其他绝对路径。只做精确匹配，不根据项目名自动合并。
 - `sources` 是来源代号与数据根目录的映射。移除条目即可撤销该来源。配置只应由可信用户修改。
-- `pending` 命令仅在本地终端列出所有已选来源中无法确定项目的标题和 ID。仔细核对后可把指定 `id` 放进 `include_unassigned`。有明确其他目录的会话不会因此加入。
+- `pending` 命令在本地终端列出已选来源中尚未绑定的标题和 ID。仔细核对后可把指定 `id` 放进 `include_unassigned`。有明确其他目录的会话不会因此加入。
 - `exclude` 是不再返回的会话 ID 数组。索引中的原始标题会随下一次刷新移除。若给此会话加过别名或标签，需同时删掉 `titles` 和 `tags` 中的对应项。
 - 可以在 `titles` 设置本地别名，在 `tags` 设置关键词。示例为 `"titles": {"会话ID":"短片定稿"}` 和 `"tags": {"会话ID":["配音","横版"]}`。这不会修改源文件。
 
@@ -126,4 +171,4 @@ python3 -B -m unittest discover -s tests -v
 python3 -B bridge.py demo --count 1000
 ```
 
-演示和测试均使用临时目录、模拟消息和模拟数据库，包含标准输入输出握手、权限、中文检索、目录隔离、删除、重新命名、超长消息和多帧压缩样例。缺少 zstandard 时仅跳过压缩相关测试。演示统计只计源日志与索引主文件字节数，不含 Python、独立配置和文件系统分配开销。
+演示和测试均使用临时目录、模拟消息和模拟数据库，包含桌面交互、跨项目 Skill 权限、通用 ZIP 打包、标准输入输出握手、中文检索、目录隔离、删除、重新命名、超长消息和多帧压缩样例。缺少 zstandard 时跳过压缩相关测试，缺少 PyQt5 时跳过界面测试。演示统计只计源日志与索引主文件字节数，不含 Python、独立配置和文件系统分配开销。

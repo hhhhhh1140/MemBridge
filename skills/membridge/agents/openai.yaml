@@ -1,0 +1,4 @@
+interface:
+  display_name: "MemBridge 项目记忆"
+  short_description: "按项目查找其他 AI 的会话、核对历史决定并继续上次的工作"
+  default_prompt: "使用 $membridge 查找当前项目最近的相关对话，核对进度后继续工作。"

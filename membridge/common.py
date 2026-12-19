@@ -81,15 +81,34 @@ def _open(path):
 def readonly(db: Path):
     if not allowed(db):
         raise sqlite3.OperationalError("Metadata database unavailable")
-    # Don't use immutable=1: it can silently ignore recent WAL commits.
-    conn = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=0.25)
+    # Probe before yielding: SQLite may defer opening the WAL until first read.
+    conn = None
     try:
+        try:
+            conn = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=0.25)
+            conn.execute("SELECT name FROM sqlite_master LIMIT 1").fetchone()
+        except sqlite3.OperationalError as exc:
+            if conn is not None:
+                conn.close()
+            if "unable to open database file" not in str(exc):
+                raise
+            # No live transactions may be ignored. Only use a read-only main
+            # file when checkpoints are complete and no journal has data.
+            for suffix in ("-wal", "-journal"):
+                other = Path(str(db) + suffix)
+                try:
+                    if other.stat().st_size:
+                        raise exc
+                except FileNotFoundError:
+                    pass
+            conn = sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA query_only=ON")
         conn.execute("PRAGMA trusted_schema=OFF")
         yield conn
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def _objects(f):

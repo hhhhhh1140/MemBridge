@@ -64,8 +64,8 @@ def pointer(source: str, sid: str, path: Path, root: Path) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()[:20]
 
 
-def write_config(home, project, sources):
-    if not project.is_dir():
+def write_config(home, project, sources, *, historical=False):
+    if not historical and not project.is_dir():
         raise ValueError("项目目录不存在")
     home.mkdir(parents=True, mode=0o700, exist_ok=True)
     roots = {}
@@ -127,7 +127,7 @@ class Catalog:
     def close(self):
         self.db.close()
 
-    def refresh(self):
+    def refresh(self, inventory=None):
         """Rescan metadata only on demand. Fail closed on unreadable providers."""
         started = perf_counter()
         self.issues, self.pending = [], []
@@ -151,7 +151,15 @@ class Catalog:
                 }
                 try:
                     with scanning(root, cache):
-                        for r in module.records(kind, root):
+                        # One transient snapshot per provider in a multi-project
+                        # desktop refresh. Never reuse snapshots across tool calls.
+                        if inventory is None:
+                            discovered = module.records(kind, root)
+                        else:
+                            if (name, root) not in inventory:
+                                inventory[name, root] = list(module.records(kind, root))
+                            discovered = inventory[name, root]
+                        for r in discovered:
                             if r.disabled or not allowed(r.path):
                                 continue
                             try:
