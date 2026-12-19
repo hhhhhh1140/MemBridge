@@ -1,0 +1,2 @@
+# Only required for compressed DeepSeek Harness transcripts.
+zstandard>=0.19
