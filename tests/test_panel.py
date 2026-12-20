@@ -48,6 +48,15 @@ class PanelTests(unittest.TestCase):
         ]:
             self.assertIn("error", self.request("tools/call", name=name, arguments=args))
 
+    def test_modern_host_resource_discovery(self):
+        meta = {server.PREFIX + "protocolVersion": server.MODERN}
+        for method in ("resources/list", "resources/templates/list", "resources/read"):
+            args = {"uri": panel.URI} if method == "resources/read" else {}
+            result = self.request(method, _meta=meta, **args)["result"]
+            self.assertEqual((result["ttlMs"], result["cacheScope"]), (0, "private"))
+        result = self.request("tools/call", _meta=meta, name="membridge_projects")["result"]
+        self.assertNotIn("ttlMs", result)
+
     def test_scopes_title_only_and_revocation(self):
         self.assertEqual(panel.projects(self.base)["groups"], [])
         folders = list(profiles(self.base))

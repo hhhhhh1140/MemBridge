@@ -157,6 +157,14 @@ def respond(home, allow_read, req, *, panel=None):
     else:
         return err(-32601, "Method not found")
     if version == MODERN or method == "server/discover":
+        if method in (
+            "server/discover",
+            "tools/list",
+            "resources/list",
+            "resources/templates/list",
+            "resources/read",
+        ):
+            result.update(ttlMs=0, cacheScope="private")
         result["resultType"] = "complete"
         result.setdefault("_meta", {})[PREFIX + "serverInfo"] = SERVER
     return {**base, "result": result}

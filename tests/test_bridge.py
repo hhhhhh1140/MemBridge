@@ -187,6 +187,9 @@ class IntegrationTest(unittest.TestCase):
         self.assertNotIn("DO_NOT_STORE", str(response[2]))
         self.assertIn(MODERN, response[3]["supportedVersions"])
         self.assertEqual(response[4]["resultType"], "complete")
+        for item in response[3:]:
+            self.assertEqual((item["ttlMs"], item["cacheScope"]), (0, "private"))
+        self.assertNotIn("ttlMs", response[1])
 
     def test_cli_project_discovery_no_implicit_index(self):
         cmd = [sys.executable, "-B", str(SCRIPT), "--home", str(self.d / "empty")]
