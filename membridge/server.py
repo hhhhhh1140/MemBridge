@@ -80,7 +80,7 @@ def valid(schema, args):
     return True
 
 
-def respond(home, allow_read, req):
+def respond(home, allow_read, req, *, panel=None):
     ident = req.get("id") if isinstance(req, dict) else None
     base = {"jsonrpc": "2.0", "id": ident}
 
@@ -101,18 +101,28 @@ def respond(home, allow_read, req):
     version = params.get("_meta", {}).get(PREFIX + "protocolVersion")
     if version is not None and version != MODERN:
         return err(-32022, "Unsupported protocol version", data={"supported": [MODERN, *LEGACY]})
+    caps = panel.CAPS if panel else CAPS
     specs = tools(allow_read)
     if method == "initialize":
         v = params.get("protocolVersion")
         result = {
             "protocolVersion": v if v in LEGACY else LEGACY[0],
-            "capabilities": CAPS,
+            "capabilities": caps,
             "serverInfo": SERVER,
         }
     elif method == "server/discover":
-        result = {"supportedVersions": [MODERN, *LEGACY], "capabilities": CAPS}
+        result = {"supportedVersions": [MODERN, *LEGACY], "capabilities": caps}
     elif method == "ping":
         result = {}
+    elif panel is not None:
+        try:
+            result = panel.handle(home, method, params)
+        except Exception:
+            return err(-32603, "Panel unavailable")
+        if result is None:
+            if method in ("tools/call", "resources/read"):
+                return err(-32602, "Unknown resource, tool or arguments")
+            return err(-32601, "Method not found")
     elif method == "tools/list":
         result = {"tools": list(specs.values())}
     elif method == "tools/call":
@@ -147,16 +157,17 @@ def respond(home, allow_read, req):
     else:
         return err(-32601, "Method not found")
     if version == MODERN or method == "server/discover":
-        result.update(resultType="complete", _meta={PREFIX + "serverInfo": SERVER})
+        result["resultType"] = "complete"
+        result.setdefault("_meta", {})[PREFIX + "serverInfo"] = SERVER
     return {**base, "result": result}
 
 
-def serve(home, allow_read):
+def serve(home, allow_read, *, panel=None):
     # Block on the pipe. No polling, file watching, network socket or timers.
     for raw in sys.stdin.buffer:
         try:
             req = json.loads(raw)
-            reply = respond(home, allow_read, req)
+            reply = respond(home, allow_read, req, panel=panel)
         except (ValueError, RecursionError):
             reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
         if reply is not None:

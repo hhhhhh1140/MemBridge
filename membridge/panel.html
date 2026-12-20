@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemBridge</title>
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#202422,#eee);--sub:light-dark(#656c69,#aaa);--hover:light-dark(#edf0ef,#ffffff12);--line:light-dark(#e2e6e4,#ffffff21);--accent:light-dark(#116858,#70d6bd)}
+*{box-sizing:border-box}
+body{margin:auto;max-width:820px;color:var(--ink);font:14px/1.45 system-ui,sans-serif;background:transparent;padding:14px}
+button,input,select,textarea{font:inherit;color:inherit;background:transparent;border:0;min-width:0}
+button,summary,select{cursor:pointer}
+button,summary,select,input,textarea{border-radius:8px;padding:7px 9px}
+button:hover,summary:hover,button[aria-pressed=true],.chosen{background:var(--hover)}
+button:disabled{opacity:.5}
+header,summary,.bar,.item,.tools{display:flex;gap:7px;align-items:center}
+header{justify-content:space-between;margin:0 0 12px 4px}
+h1{font-size:17px;font-weight:630;margin:0}
+input,select,textarea{border:1px solid var(--line)}
+input{width:100%;padding:9px 10px}
+.bar{margin:8px 0}
+select{flex:1;text-overflow:ellipsis}
+small,time,#note,#status,.source{font-size:12px;color:var(--sub)}
+#status{margin:15px 6px 6px}
+summary{list-style:none;font-weight:570}
+summary::-webkit-details-marker{display:none}
+summary:before{content:'›';font:20px/1 system-ui;width:12px;text-align:center;color:var(--sub)}
+details[open]>summary:before{transform:rotate(90deg)}
+svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round}
+.label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item{width:calc(100% - 15px);margin-left:15px;text-align:left}
+.item .label{display:grid;gap:2px}
+.title,.source{overflow:hidden;text-overflow:ellipsis}
+.source{font-size:11px}
+time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.star{color:var(--accent)}
+.tools{flex-wrap:wrap}
+.tools button{border:1px solid var(--line);font-size:13px}
+.tools .send{background:var(--ink);color:light-dark(white,#171717)}
+section{padding:7px 4px 12px 24px}
+textarea{resize:vertical;width:100%;font-size:12px;margin-top:7px}
+#note{margin:8px 0;overflow-wrap:anywhere}
+</style>
+<header><h1>项目记忆</h1><button id="refresh">↻ 刷新</button></header>
+<input id="search" type="search" aria-label="搜索" placeholder="搜索项目、标题或标签">
+<div class="bar"><select id="source" aria-label="来源"><option value="">全部来源</option></select>
+<button id="stars" aria-pressed="false">☆ 星标</button><button id="fold">收起</button></div>
+<div id="status" role="status">正在连接宿主…</div>
+<main></main>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), root = $('main'), statusLine = $('#status');
+let rpcId=0, data, picked='', starred=false, canSend=false, busy=false;
+const pending=new Map(), expanded=new Set();
+function post(msg){parent.postMessage({jsonrpc:'2.0',...msg},'*')}
+function call(method,params){
+  return new Promise((resolve,reject)=>{
+    const id=++rpcId;
+    const timer=setTimeout(()=>{pending.delete(id);reject(Error('timeout'))},45000);
+    pending.set(id,response=>{
+      clearTimeout(timer); pending.delete(id);
+      if(response.error || response.result?.isError) reject(Error(method));
+      else resolve(response.result);
+    });
+    post({id,method,params});
+  });
+}
+function theme(ctx){
+  if(['dark','light'].includes(ctx?.theme)) document.documentElement.style.colorScheme=ctx.theme;
+}
+addEventListener('message',e=>{
+  const msg=e.data;
+  if(e.source!==parent || msg?.jsonrpc!=='2.0') return;
+  if(msg.method==='ui/notifications/host-context-changed') theme(msg.params);
+  else if(msg.method==='ui/resource-teardown') post({id:msg.id,result:{}});
+  else if(!msg.method) pending.get(msg.id)?.(msg);
+});
+function element(tag,text,cls){
+  const el=document.createElement(tag);
+  if(text!=null)el.textContent=text;
+  if(cls)el.className=cls;
+  return el;
+}
+function actions(group,item){
+  const box=element('section'), bar=element('div',null,'tools'), note=element('div');
+  note.id='note'; note.setAttribute('role','status');
+  note.textContent=group.read?'只发送会话 ID 和接续请求。请先确认当前项目一致。':'仅共享标题。当前项目可按 ID 查找这条记录。';
+  const text='请用 MemBridge 在当前项目中查找会话 '+item.id+
+    (group.read?'，按授权读取末尾几条消息，概括进度并等我确认。':'，只核对来源和标题。')+' 若项目不匹配请停止。';
+  const copy=element('button','复制引用');
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(text);copy.textContent='已复制'}
+    catch{
+      let area=box.querySelector('textarea');
+      if(!area){area=element('textarea');area.readOnly=true;area.value=text;box.append(area)}
+      area.focus();area.select();note.textContent='请手动复制选中的引用。';
+    }
+  };
+  if(canSend){
+    const send=element('button','发送到当前对话','send');
+    send.onclick=async()=>{
+      send.disabled=true;
+      try{
+        await call('ui/message',{role:'user',content:[{type:'text',text}]});
+        note.textContent='已发送引用。';
+      }catch{note.textContent='未确认发送结果，请查看当前对话。'}
+    };
+    bar.append(send);
+  }
+  bar.append(copy);box.append(note,bar);return box;
+}
+function render(){
+  if(!data)return;
+  const term=$('#search').value.trim().toLowerCase(), source=$('#source').value;
+  let groups=0, count=0;
+  root.replaceChildren();
+  for(const group of data.groups){
+    const rows=group.items.filter(x=>(!source||source===x.source)&&(!starred||x.star)&&
+      [group.label,x.title,x.source,...x.tags].join(' ').toLowerCase().includes(term));
+    if(!rows.length)continue;
+    groups++;count+=rows.length;
+    const branch=element('details'), head=element('summary');
+    branch.open=expanded.has(group.key);
+    head.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';
+    head.append(element('span',group.label,'label'),element('small',rows.length));
+    head.title=group.label+' · '+group.key.slice(0,5);
+    branch.append(head);
+    branch.ontoggle=()=>{
+      if(branch.isConnected)branch.open?expanded.add(group.key):expanded.delete(group.key);
+    };
+    for(const x of rows){
+      const key=group.key+x.id, chosen=picked===key;
+      const item=element('button',null,chosen?'item chosen':'item');
+      item.title=x.title;item.setAttribute('aria-expanded',String(chosen));
+      const label=element('span',null,'label');
+      label.append(element('span',x.title,'title'),element('span',[x.source,...x.tags].join(' · '),'source'));
+      if(x.star)item.append(element('span','★','star'));
+      const date=new Date(x.updated);
+      item.append(label,element('time',date.toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})));
+      item.onclick=()=>{expanded.add(group.key);picked=chosen?'':key;render()};
+      branch.append(item);
+      if(chosen)branch.append(actions(group,x));
+    }
+    root.append(branch);
+  }
+  statusLine.textContent=(!data.groups.length?'暂无已授权项目':!groups?'没有匹配的会话':groups+' 个项目 · '+count+' 条会话')+
+    (data.warnings?' · '+data.warnings+' 个项目未完整读取':'');
+}
+async function load(){
+  if(busy)return;
+  busy=true;$('#refresh').disabled=true;statusLine.textContent='正在整理本机项目…';
+  const source=$('#source'), prev=source.value;
+  try{
+    const r=await call('tools/call',{name:'membridge_index',arguments:{}});
+    const value=r._meta?.['membridge/index'];
+    if(!Array.isArray(value?.groups))throw Error();
+    if(!data&&value.groups.length)expanded.add(value.groups[0].key);
+    data=value;picked='';
+    source.length=1;
+    for(const s of new Set(data.groups.flatMap(g=>g.items.map(x=>x.source))))source.add(new Option(s,s));
+    source.value=prev;if(source.selectedIndex<0)source.value='';
+    render();
+  }catch{data=null;root.replaceChildren();statusLine.textContent='未能读取索引。请检查插件权限后刷新。'}
+  finally{busy=false;$('#refresh').disabled=false}
+}
+function filter(){
+  if(!data)return;
+  picked='';expanded.clear();
+  for(const g of data.groups)expanded.add(g.key);
+  render();
+}
+$('#search').oninput=filter;$('#source').onchange=filter;
+$('#stars').onclick=e=>{starred=!starred;e.currentTarget.setAttribute('aria-pressed',String(starred));filter()};
+$('#fold').onclick=()=>{expanded.clear();picked='';render()};
+$('#refresh').onclick=load;
+async function init(){
+  try{
+    const r=await call('ui/initialize',{appInfo:{name:'MemBridge',version:'0.3.0'},appCapabilities:{},protocolVersion:'2026-01-26'});
+    canSend=!!r.hostCapabilities?.message;theme(r.hostContext);
+    post({method:'ui/notifications/initialized',params:{}});
+    new ResizeObserver(()=>post({method:'ui/notifications/size-changed',params:{height:Math.min(760,document.body.offsetHeight)}})).observe(document.body);
+    await load();
+  }catch{statusLine.textContent='请在支持 MCP Apps 的客户端中打开 MemBridge。'}
+}
+if(parent!==window)init();
+else statusLine.textContent='此组件仅在宿主内可用。';
+</script>
+</html>

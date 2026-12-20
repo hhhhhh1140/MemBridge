@@ -5,3 +5,4 @@ __pycache__/
 config.json
 .DS_Store
 membridge-skill*.zip
+*.vsix

@@ -2,11 +2,56 @@
 
 先在同一个项目里找标题，再按会话 ID 回到源文件读几条消息。适合在一个客户端讨论方案，切换到另一个客户端继续工作。
 
-MemBridge 0.2 提供桌面侧栏、跨客户端 Skill、命令行和本机 MCP。原客户端负责保存会话，MemBridge 维护本地引用，无需开启后台扫描或连接模型。
+MemBridge 0.3 可以在 Codex 所在的 ChatGPT 桌面端、Antigravity App 和 Antigravity IDE 内浏览同一份本地项目目录。按项目展开会话，按来源、标题和标签查找，再把选中的引用交给当前对话。保留宿主原有的项目、顺序和聊天数据库。
 
-![MemBridge 项目侧栏的示例工作区](docs/preview.png)
+## 在客户端里使用
 
-## 打开项目侧栏
+| 客户端 | 入口 | 选中会话后 |
+| --- | --- | --- |
+| Codex / ChatGPT 桌面端 | 支持 [OpenAI 插件扩展](https://developers.openai.com/plugins/build/extensions) 时，在对话侧面板或侧栏选 MemBridge。也可说「用 MemBridge 打开项目树」 | 复制引用，或在允许发消息的对话面板中手动发送 |
+| Antigravity App | 从对话侧面板的 **＋** 选择 MemBridge，也可在左侧 **Plugins** 打开。[宿主说明](https://antigravity.google/docs/mcp-apps/) | 同上 |
+| Antigravity IDE | 左侧活动栏的 MemBridge 文件夹图标，或在命令面板运行 **MemBridge 搜索跨 AI 会话** | 单击标题复制引用，粘贴到同一项目的 AI 对话 |
+| Claude Code、DeepSeek Harness、纯命令行等 | 用下方 Skill 在当前项目里检索 | 按会话 ID 请求接续 |
+
+宿主决定插件入口的位置。项目树位于插件中，外部会话不会写进宿主的原生聊天列表。仅安装 Skill 可以在对话里查询，图形入口需要对应插件。面板首次打开或点击刷新时查索引，筛选在组件内完成。
+
+### 准备项目
+
+在仓库里使用同一套 Python 运行下面的命令。已整理过的项目可直接沿用，安装内嵌面板无需 PyQt5。
+
+```sh
+python3 -m pip install -r requirements.txt
+python3 -B organize.py --sources codex claude antigravity antigravity-ide antigravity-cli dsh
+python3 -B access.py "/绝对路径/项目" titles
+python3 -B bundle_skill.py --install "$HOME/.agents/skills"
+```
+
+每个项目单独授权，路径须精确匹配。使用 `titles` 共享标题、来源、标签、时间、星标和 ID，`read` 另允许 Skill 按需读正文，`off` 关闭共享。默认关闭，待归类会话始终排除。修改后刷新面板。已有旧版 Skill 的用户可先将旧目录移出技能目录备份，再安装新版。
+
+### 按需选择宿主安装
+
+```sh
+# Codex / ChatGPT 桌面端
+python3 -B integrate.py codex
+codex plugin marketplace add "$HOME/.membridge/marketplace"
+codex plugin add membridge@membridge-local
+codex plugin list --marketplace membridge-local
+
+# Antigravity App，使用官方支持的全局本机插件目录
+python3 -B integrate.py antigravity
+
+# Antigravity IDE，使用本机 Python 打包
+python3 -B bundle_ide.py membridge.vsix
+antigravity-ide --install-extension ./membridge.vsix
+```
+
+如果 macOS 未加入 IDE 的命令路径，使用 `"/Applications/Antigravity IDE.app/Contents/Resources/app/bin/antigravity-ide"`。安装后按需重载宿主。生成的插件使用打包机上的 Python 绝对路径，仅适合本机使用。安装器遇到同名目录会停止。Codex 本地插件源在 `~/.membridge/marketplace`，Antigravity 在 `~/.gemini/config/plugins/membridge`。移除时先在宿主的插件或扩展管理中卸载，再按需清理对应的本机安装目录，保留 `~/.membridge/sets` 中的项目配置。
+
+**数据边界**　面板通过本机标准输入输出连接，启动时不监听网络端口。所有已共享项目的元数据会传给宿主组件，宿主可能缓存工具结果。目录放在 MCP 结果的 `_meta` 内，普通工具文本只返回状态。不要把宿主的可见性提示用作保密边界。面板无法请求正文或修改权限。发送引用只传 ID 和固定的核对或接续请求。Skill 在当前工作目录重新匹配，找不到应停止。正文只有在另行授予读取权限后才可通过 Skill 接续。
+
+## 可选的独立桌面管理工具
+
+![独立桌面工具的虚构示例](docs/preview.png)
 
 在 Mac 上打开 `打开项目侧栏.command`。也可以在项目目录里运行以下命令。图形前端使用 PyQt5，命令行和 Skill 可以独立使用。
 
@@ -45,7 +90,7 @@ python3 -B bundle_skill.py --zip membridge-skill.zip
 
 新建的项目配置默认关闭 Skill。进入该项目的 **接入 AI**，选择 **仅查标题和标签** 或 **按需检索并读取正文**，然后保存。将新来源合并到已有项目或把未知会话归入项目，会重置目标项目的 Skill 权限。不同 AI 共用该项目的 Skill 权限。需要按客户端分开控制时可只使用下方的 MCP 接入。
 
-在相同项目目录的新对话中试试「用 MemBridge 搜索之前讨论的字幕方案，先列出来源和标题」。安装后，Skill 按当前目录匹配最深的已知项目，子项目关闭访问时不回退到父项目。客户端需要能运行本地 Python，并可能需要重载技能、开启新会话或确认工具权限。该 Skill 提供跨应用检索，图形侧栏是独立本机窗口。纯云端会话无法直接使用本机文件。
+在相同项目目录的新对话中试试「用 MemBridge 搜索之前讨论的字幕方案，先列出来源和标题」。安装后，Skill 按当前目录匹配最深的已知项目，子项目关闭访问时不回退到父项目。客户端需要能运行本地 Python，并可能需要重载技能、开启新会话或确认工具权限。要在宿主中浏览图形目录，请安装上方对应的插件。纯云端会话无法直接使用本机文件。
 
 技能路径参考 [Codex](https://developers.openai.com/codex/skills/)、[Antigravity](https://antigravity.google/docs/skills/)、[Claude Code](https://code.claude.com/docs/en/skills) 和 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md) 的说明。
 

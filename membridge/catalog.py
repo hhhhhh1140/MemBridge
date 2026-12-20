@@ -272,7 +272,11 @@ class Catalog:
             examined += 1
             item = self._public(row)
             if not body:
-                if not q or q in " ".join([item["title"], *item.get("tags", [])]).lower():
+                if (
+                    not q
+                    or q == item["id"]
+                    or q in " ".join([item["title"], *item.get("tags", [])]).lower()
+                ):
                     results.append(item)
                 continue
             try:

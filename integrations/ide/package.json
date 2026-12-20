@@ -1,0 +1,30 @@
+{
+  "name": "membridge",
+  "displayName": "MemBridge",
+  "description": "在 IDE 侧栏按项目浏览本机跨 AI 会话，搜索标题并复制接续引用。",
+  "publisher": "membridge-local",
+  "version": "0.3.0",
+  "engines": {"vscode": "^1.85.0"},
+  "categories": ["Other"],
+  "extensionKind": ["ui"],
+  "capabilities": {"untrustedWorkspaces": {"supported": false}},
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{"id":"membridge","title":"MemBridge","icon":"folders.svg"}]
+    },
+    "views": {
+      "membridge": [{"id":"membridge.projects","name":"项目记忆","icon":"folders.svg"}]
+    },
+    "commands": [
+      {"command":"membridge.refresh","title":"MemBridge 刷新项目","icon":"$(refresh)"},
+      {"command":"membridge.find","title":"MemBridge 搜索跨 AI 会话","icon":"$(search)"}
+    ],
+    "menus": {
+      "view/title":[
+        {"command":"membridge.find","when":"view == membridge.projects","group":"navigation@1"},
+        {"command":"membridge.refresh","when":"view == membridge.projects","group":"navigation@2"}
+      ]
+    }
+  }
+}
