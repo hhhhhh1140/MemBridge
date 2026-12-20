@@ -30,6 +30,8 @@ def build(target, home):
             path.write_bytes(data)
     for name in ("harness.py", "membridge/panel.py", "membridge/panel.html", "membridge/server.py"):
         (dest / name).write_bytes((APP / name).read_bytes())
+    icon = "./membridge/icon.svg"
+    (dest / icon).write_bytes((APP / icon).read_bytes())
     meta = dict(name="membridge", version=__version__, description="按项目整理本机跨 AI 会话，在对话旁搜索和接续。")
     config = {
         "mcpServers": {
@@ -46,6 +48,9 @@ def build(target, home):
                     "displayName": "MemBridge",
                     "shortDescription": meta["description"],
                     "category": "Productivity",
+                    "brandColor": "#087565",
+                    "composerIcon": icon,
+                    "logo": icon,
                 },
             ),
         )

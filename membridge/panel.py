@@ -1,4 +1,5 @@
 """MCP Apps entrypoints. Only the host component gets the title index."""
+import base64
 import hashlib
 import json
 import sqlite3
@@ -46,10 +47,16 @@ def projects(base):
     return {"groups": groups, "warnings": failures}
 
 
+def icons():
+    encoded = base64.b64encode(Path(__file__).with_name("icon.svg").read_bytes()).decode("ascii")
+    return [{"src": "data:image/svg+xml;base64," + encoded, "mimeType": "image/svg+xml"}]
+
+
 def specs():
     entry = server._tool("membridge_projects", "打开 MemBridge 跨 AI 项目树，查找会话或选取接续引用。", {})
     entry.update(
         title="MemBridge",
+        icons=icons(),
         _meta={
             "ui": {"resourceUri": URI},
             "openai/ui": {"entrypoints": [{"type": "thread"}, {"type": "global"}]},
@@ -70,7 +77,7 @@ def handle(base, method, params):
     if method == "tools/list":
         return {"tools": specs()}
     if method == "resources/list":
-        return {"resources": [RESOURCE]}
+        return {"resources": [{**RESOURCE, "icons": icons()}]}
     if method == "resources/templates/list":
         return {"resourceTemplates": []}
     if method == "resources/read" and params.get("uri") == URI:

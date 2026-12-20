@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import subprocess
@@ -82,6 +83,18 @@ class PanelTests(unittest.TestCase):
             use_skill(self.base, cfg["project"], uid=item["id"])
         update(folders[0], skill_access="off")
         self.assertEqual(panel.projects(self.base)["groups"], [])
+
+    def test_codex_icon_matches_panel_and_resource(self):
+        dest = build("codex", self.home)
+        manifest = json.loads((dest / ".codex-plugin/plugin.json").read_text())
+        interface = manifest["interface"]
+        tool = self.request("tools/list")["result"]["tools"][0]
+        resource = self.request("resources/list")["result"]["resources"][0]
+        self.assertEqual(tool["icons"], resource["icons"])
+        prefix, data = tool["icons"][0]["src"].split(",", 1)
+        self.assertEqual(prefix, "data:image/svg+xml;base64")
+        for key in ("logo", "composerIcon"):
+            self.assertEqual((dest / interface[key]).read_bytes(), base64.b64decode(data))
 
     def test_actual_plugin_commands(self):
         for app, file in [("codex", ".mcp.json"), ("antigravity", "mcp_config.json")]:
